@@ -1,5 +1,4 @@
-"""Result store: local folder, optionally mirrored to a private HF *dataset* repo so that
-notebooks never need manual output migration and long grids are resumable across Kaggle sessions."""
+"""Local result store: every notebook owns notebooks/<name>/results/ and can read the others' results/ folders."""
 from __future__ import annotations
 
 import gzip
@@ -20,39 +19,32 @@ def get_secret(name: str):
 
 
 class ResultStore:
-    def __init__(self, local_dir=None, hub_repo=None, token=None):
-        default = "/kaggle/working/results" if os.path.isdir("/kaggle/working") else "./results"
-        self.root = Path(local_dir or default)
+    def __init__(self, local_dir="./results", read_dirs=()):
+        """Writes go to `local_dir` (this notebook's own results/). Reads look in `local_dir` first, then in
+        `read_dirs` (the results/ folders of the other notebooks, e.g. the protocol lock written by 00)."""
+        self.root = Path(local_dir)
         self.root.mkdir(parents=True, exist_ok=True)
-        self.hub_repo, self.token = hub_repo, token
-        self._remote = set()
-        self.api = None
-        if hub_repo:
-            from huggingface_hub import HfApi
-            self.api = HfApi(token=token)
-            self.api.create_repo(hub_repo, repo_type="dataset", private=True, exist_ok=True)
-            self.refresh()
-        print(f"ResultStore: local={self.root} hub={hub_repo or 'none (results live only in this session!)'}")
+        self.read_dirs = [Path(d) for d in read_dirs if Path(d).resolve() != self.root.resolve()]
+        print(f"ResultStore: writes -> {self.root.resolve()}  ({sum(1 for p in self.root.rglob('*') if p.is_file())} files)")
+        for d in self.read_dirs:
+            print(f"             reads  <- {d}")
 
-    @classmethod
-    def from_env(cls, local_dir=None):
-        return cls(local_dir, get_secret("HF_RESULTS_REPO"), get_secret("HF_TOKEN"))
-
-    def refresh(self):
-        if self.api:
-            self._remote = set(self.api.list_repo_files(self.hub_repo, repo_type="dataset"))
-
-    # ---- core
     def _p(self, key):
         return self.root / key
 
+    def _find(self, key):
+        for d in [self.root, *self.read_dirs]:
+            if (d / key).exists():
+                return d / key
+        return None
+
     def exists(self, key) -> bool:
-        return self._p(key).exists() or key in self._remote
+        return self._find(key) is not None
 
     def list(self, prefix=""):
-        keys = {k for k in self._remote if k.startswith(prefix)}
-        keys |= {str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file()
-                 and str(p.relative_to(self.root)).startswith(prefix)}
+        keys = set()
+        for d in [self.root, *self.read_dirs]:
+            keys |= {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file() and str(p.relative_to(d)).startswith(prefix)}
         return sorted(keys)
 
     def _write(self, key, data: bytes, overwrite=True):
@@ -61,26 +53,17 @@ class ResultStore:
             raise FileExistsError(key)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
-        if self.api:
-            self.api.upload_file(path_or_fileobj=io.BytesIO(data), path_in_repo=key, repo_id=self.hub_repo,
-                                 repo_type="dataset", commit_message=f"add {key}")
-            self._remote.add(key)
 
     def _read(self, key) -> bytes:
-        p = self._p(key)
-        if not p.exists():
-            if key not in self._remote:
-                raise FileNotFoundError(key)
-            from huggingface_hub import hf_hub_download
-            hf_hub_download(self.hub_repo, key, repo_type="dataset", token=self.token, local_dir=str(self.root))
+        p = self._find(key)
+        if p is None:
+            raise FileNotFoundError(f"{key} not found in {self.root} or {[str(d) for d in self.read_dirs]} "
+                                    "(did you commit the earlier notebook's results/ folder and re-clone?)")
         return p.read_bytes()
 
-    # ---- typed helpers
     def save_json(self, key, obj, overwrite=False):
         raw = json.dumps(obj).encode()
-        if key.endswith(".gz"):
-            raw = gzip.compress(raw)
-        self._write(key, raw, overwrite=overwrite)
+        self._write(key, gzip.compress(raw) if key.endswith(".gz") else raw, overwrite=overwrite)
 
     def load_json(self, key):
         raw = self._read(key)

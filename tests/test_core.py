@@ -133,3 +133,12 @@ def test_store_and_lock(tmp_path):
     pr.freeze(s, P); assert pr.load_protocol(s).sha256 == P.sha256
     s.save_json("x/y.json.gz", {"a": [1, 2]}); assert s.load_json("x/y.json.gz") == {"a": [1, 2]}
     g = pr.check_gate(s, "demo", 6.0, ">=", 5.0); assert g["passed"]
+
+
+def test_store_reads_other_notebooks(tmp_path):
+    from finrolemask.store import ResultStore
+    a, b = ResultStore(tmp_path / "00/results"), ResultStore(tmp_path / "01/results", read_dirs=[tmp_path / "00/results", tmp_path / "01/results"])
+    a.save_json("protocol/lock.json", {"x": 1})
+    assert b.exists("protocol/lock.json") and b.load_json("protocol/lock.json") == {"x": 1}
+    b.save_json("gates/g.json", {"y": 2})
+    assert (tmp_path / "01/results/gates/g.json").exists() and not a.exists("gates/g.json")

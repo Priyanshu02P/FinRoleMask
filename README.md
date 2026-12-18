@@ -3,16 +3,22 @@
 Utility library + one-purpose notebooks for the FinRoleMask research plan (Steps 0-2).
 
 ## Layout
-- `src/finrolemask/` library (pip-installable from git). `configs/protocol.yaml` = the Step 0 protocol (all blanks filled).
-- `notebooks/` one experiment per notebook:
-  `00_protocol_freeze` · `01a_b0_learning_curve` · `01b_role_swap_build_pairs` · `01c_role_swap_eval` · `02_mention_finder_recall`
-- `tests/` `PYTHONPATH=src pytest -q tests` (metrics, splits, tokenisation/chunking, markup, detector, store, lock).
+```
+src/finrolemask/            library (+ configs/protocol.yaml = the Step 0 protocol)
+notebooks/
+  00_protocol_freeze/            00_protocol_freeze.ipynb            results/
+  01a_b0_learning_curve/         01a_b0_learning_curve.ipynb         results/
+  01b_role_swap_build_pairs/     01b_role_swap_build_pairs.ipynb     results/
+  01c_role_swap_eval/            01c_role_swap_eval.ipynb            results/
+  02_mention_finder_recall/      02_mention_finder_recall.ipynb      results/
+tests/                      PYTHONPATH=src pytest -q tests
+```
+Each notebook writes only to its own `results/` and reads the other notebooks' `results/` folders.
 
-## Kaggle setup
-1. Push this repo; replace `YOUR_USER` in the `REPO` line of the setup cell.
-2. Create a private HF *dataset* repo for results. Kaggle -> Add-ons -> Secrets: `HF_TOKEN` (write), `HF_RESULTS_REPO` (`user/repo`).
-   Notebooks read/write all outputs there, so nothing is copied by hand and long grids resume across sessions.
-3. Run order: 00 -> 02 and 01a (any order after 00) -> 01b (edit pairs) -> 01c.
+## Kaggle workflow
+1. Push the repo; set `GITHUB_USER_REPO` in each notebook's setup cell (private repo: Kaggle secret `GITHUB_TOKEN`).
+2. Run a notebook, download `/kaggle/working/finrolemask/notebooks/<name>/results`, put it at the same path in your repo, commit.
+3. Order: 00 (commit its results first: every other notebook needs the lock) -> 01a, 02 -> 01b (edit pairs.csv, see its first cell) -> 01c (needs 01a and 01b results committed).
 
 ## Hardware policy (modeling.py)
 DataParallel on both GPUs -> on CUDA OOM, model parallel (`device_map="balanced"`) -> smaller micro-batches with gradient accumulation (effective batch constant). fp16 autocast lives inside the forward so DataParallel threads use it.
