@@ -1,0 +1,14 @@
+# Per-label F1 of RoBERTa on BUSTER as published in Zugarini et al. 2023 (arXiv:2402.09916, results table).
+# Fill from the paper; used ONLY as a sanity check on the B0 baseline (Step 1), never as a target.
+# Keys are role names. Leave null to skip the comparison.
+source: "Zugarini et al., EMNLP 2023 Industry, arXiv:2402.09916"
+metric_note: "fill in whether the paper reports strict (exact span+label) F1 averaged over folds"
+per_label_f1:
+  BUYING: null
+  SELLING: null
+  ACQUIRED: null
+  LEGAL_ADVISER: null
+  GENERIC_ADVISER: null
+  REVENUE: null
+micro_f1: null
+tolerance_points: 5.0

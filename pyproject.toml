@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finrolemask"
+version = "0.1.0"
+description = "FinRoleMask: weak-label + masked role prediction pretraining for financial entity-role extraction (BUSTER)"
+requires-python = ">=3.10"
+# torch / transformers / accelerate / datasets are pre-installed on Kaggle, so they are NOT pinned here.
+dependencies = ["numpy", "pandas", "pyyaml", "matplotlib", "huggingface_hub"]
+
+[project.optional-dependencies]
+train = ["torch", "transformers", "accelerate", "datasets"]
+spacy = ["spacy"]
+dev = ["pytest", "nbformat"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+finrolemask = ["configs/*.yaml"]
