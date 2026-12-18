@@ -1,0 +1,91 @@
+# FinRoleMask protocol (Step 0). Every value below is a decision, fixed BEFORE any experiment.
+# After `00_protocol_freeze` writes the lock, edits are only allowed through
+# finrolemask.protocol.log_deviation(...)  (see the deviation log in the plan).
+version: 1
+
+primary_claim: >-
+  Masked role pretraining on weak labels reduces the gold annotation needed for
+  financial entity-role extraction.
+
+dataset:
+  hf_id: expertai/BUSTER
+  folds: [FOLD_1, FOLD_2, FOLD_3, FOLD_4, FOLD_5]
+  expected_docs: {FOLD_1: 753, FOLD_2: 759, FOLD_3: 758, FOLD_4: 755, FOLD_5: 754}
+  exclude_splits: [SILVER]          # silver labels come from a model trained on gold -> never used
+
+sampling:
+  data_seed: 20261217               # drives ALL document sampling (shared by every model)
+  fractions: [0.10, 0.25, 0.50, 1.00]
+  nested: true                      # 10% subset is inside 25% subset, etc.
+  dev_scales_with_fraction: true    # plan rule: development data scales with the gold fraction
+  # DESIGN DECISION (not in the plan, flagged in the hand-over):
+  # the dev fold is split in two halves. `dev_select` (scales with fraction) is used for early
+  # stopping / lr choice; `dev_eval` (fixed, never used for selection) is used for every gate.
+  dev_eval_share: 0.5
+
+rotations:
+  scheme: "test=fold k, dev=fold (k+1) mod 5, train=other three"
+  step1_rotations: [0]              # Step 1 and the Step 7 pilot use one rotation
+  full_rotations: [0, 1, 2, 3, 4]   # Step 9
+
+seeds:
+  base: 1000                        # seed i = base + i
+  default: 3
+  at_10pct: 5
+
+tuning:                             # SAME budget for every model (B0..M)
+  lr_grid: [3.0e-5, 5.0e-5]         # tuned on seed 0 only, on dev_select; other seeds reuse the winner
+  max_epochs_by_fraction: {"0.10": 30, "0.25": 20, "0.50": 12, "1.00": 10}
+  patience: 4                       # epochs without dev_select micro-F1 improvement
+  batch_size: 16                    # EFFECTIVE batch (micro-batch x grad-accum x GPUs)
+  warmup_ratio: 0.1
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  max_length: 512
+  stride: 128                       # overlap between chunks of long documents
+  fp16: true
+
+models:
+  B0: {hf_name: roberta-base}
+  B1: {hf_name: nlpaueb/sec-bert-base}
+
+metrics:
+  exact: [micro_f1, macro_f1, per_label_f1]
+  also: [span_vs_typing_errors, relaxed_f1, document_level_f1]
+  relaxed_rule: "same role, >=1 shared token"
+  document_level_rule: "set of (role, normalised surface string) per document"
+  macro_over: "roles with at least one gold mention in the evaluated set"
+
+statistics:
+  test: paired bootstrap over documents
+  n_boot: 2000
+  ci: 0.95
+
+near_duplicate:
+  method: "MinHash/Jaccard on 5-word shingles, lower-cased"
+  threshold: 0.80                   # Step 6 gate: zero pretraining docs at or above this vs ANY BUSTER doc
+  sensitivity_also_report: [0.60, 0.70]
+
+cost:
+  annotation_minutes_per_document: 10   # PROVISIONAL: replace with the time you measure in Step 3;
+                                        # Step 10 also reports a 5 / 10 / 20 min sensitivity range.
+
+# ------------------------------------------------------------------ gates
+gates:
+  step1_headroom:
+    metric: macro_f1                # exact, on dev_eval, mean over seeds
+    min_gap_points: 5.0             # F1(100%) - F1(10%) >= 5 points
+    no_problem_below_points: 3.0    # plan: "within about 3 F1" -> no low-resource problem
+  step1_name_reliance:
+    min_accuracy_drop_points: 10.0  # accuracy(original) - accuracy(swapped), pooled pairs
+  step2_mention_recall:
+    metric: relaxed_recall          # span IoU >= 0.5, same kind (company / money)
+    iou: 0.5
+    min_recall: 0.90
+  step4_precision_all_roles: 0.85
+  step4_precision_selling_acquired: 0.80
+  step4_coverage: 0.70
+  step7_pilot:
+    min_macro_f1_gain_points: 1.5   # M over BOTH B2 and B3 at 10%, 95% interval above 0
+  step9_n1:
+    noninferiority_margin_points: 2.0   # lower 95% bound of (M@25% - B0@100%) > -2.0
