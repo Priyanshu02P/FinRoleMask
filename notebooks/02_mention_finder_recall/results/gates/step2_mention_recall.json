@@ -1,0 +1,1 @@
+{"gate": "step2_mention_recall", "value": 0.6721349894539489, "op": ">=", "threshold": 0.9, "unit": "relaxed recall", "passed": false, "date": "2026-12-18T10:51:17+00:00", "detector": "rules+spacy", "iou": 0.5, "exact_recall": 0.44105929224279355}
