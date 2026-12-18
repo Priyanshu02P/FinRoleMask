@@ -1,0 +1,1 @@
+{"gate": "step1_name_reliance", "value": 24.576271186440678, "op": ">=", "threshold": 10.0, "unit": "accuracy points", "passed": true, "date": "2026-12-18T14:35:50+00:00", "ci": [16.10169491525424, 32.20338983050848], "n_pairs": 118}
