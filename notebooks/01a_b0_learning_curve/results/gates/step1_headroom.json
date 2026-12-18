@@ -1,0 +1,1 @@
+{"gate": "step1_headroom", "value": 9.159847103073844, "op": ">=", "threshold": 5.0, "unit": "F1 points", "passed": true, "date": "2026-12-18T09:48:29+00:00", "ci": {"estimate": 9.159847103073844, "lo": 7.031405342003227, "hi": 11.258128657803391, "n_boot": 2000}}
