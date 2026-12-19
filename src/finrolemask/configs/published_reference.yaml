@@ -1,14 +1,24 @@
-# Per-label F1 of RoBERTa on BUSTER as published in Zugarini et al. 2023 (arXiv:2402.09916, results table).
-# Fill from the paper; used ONLY as a sanity check on the B0 baseline (Step 1), never as a target.
+# Per-label F1 of RoBERTa on BUSTER as published in Zugarini et al. 2023 (arXiv:2402.09916, Table 5).
+# Used ONLY as a sanity check on the B0 baseline (Step 1), never as a target.
 # Keys are role names. Leave null to skip the comparison.
-source: "Zugarini et al., EMNLP 2023 Industry, arXiv:2402.09916"
-metric_note: "fill in whether the paper reports strict (exact span+label) F1 averaged over folds"
+source: "Zugarini et al., EMNLP 2023 Industry, arXiv:2402.09916, Table 5 (RoBERTa, 5-fold cross-validation, mean over folds)"
+metric_note: >-
+  Strict span+label F1: an entity counts only if all its tokens are identified and no extra tokens are included.
+  Mean over 5 folds, each model trained on 4 folds and tested on the 5th. Documents are chunked, as in this repo.
+  Our B0 at 100% gold trains on 3 folds and is scored on dev_eval (half of one fold), so small classes
+  (REVENUE, GENERIC_ADVISER) are noisier here than in the paper.
 per_label_f1:
-  BUYING: null
-  SELLING: null
-  ACQUIRED: null
-  LEGAL_ADVISER: null
-  GENERIC_ADVISER: null
-  REVENUE: null
+  BUYING: 76.12
+  SELLING: 69.82
+  ACQUIRED: 67.26
+  LEGAL_ADVISER: 87.72
+  GENERIC_ADVISER: 75.90
+  REVENUE: 69.30
+# Paper standard deviations over folds (F1): BUYING 0.85, SELLING 0.77, ACQUIRED 0.38, LEGAL 1.46, GENERIC 2.04, REVENUE 4.24
+# Mean of the six per-label F1 values = 74.35 (the paper's own macro-F1 row for RoBERTa could not be read from the PDF text).
+macro_f1_from_table5: 74.35
+# Not filled: the RoBERTa row of the paper's micro/macro table (Table 4) is garbled in the PDF text extraction.
 micro_f1: null
 tolerance_points: 5.0
+# Result of the comparison on 2026-12-18 (B0 at 100% gold, exact): macro 74.35 vs 74.35. Per label (ours - published):
+#   BUYING -1.6, SELLING +1.6, ACQUIRED -0.5, LEGAL_ADVISER -1.4, GENERIC_ADVISER -6.1 (outside tolerance), REVENUE +8.0 (outside tolerance)

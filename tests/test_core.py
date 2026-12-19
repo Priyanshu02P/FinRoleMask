@@ -142,3 +142,73 @@ def test_store_reads_other_notebooks(tmp_path):
     assert b.exists("protocol/lock.json") and b.load_json("protocol/lock.json") == {"x": 1}
     b.save_json("gates/g.json", {"y": 2})
     assert (tmp_path / "01/results/gates/g.json").exists() and not a.exists("gates/g.json")
+
+
+# ── Step 2 v2 detector: BUSTER-style tokenisation (punctuation detached: "Inc ." / "L . P .") ──
+def _spans(det, toks):
+    return {(m.start, m.end) for m in det(toks) if m.kind == "company"}
+
+
+def _txt(toks, spans):
+    return {" ".join(toks[a:b]) for a, b in spans}
+
+
+def test_v2_suffix_names_detached_punctuation():
+    toks = ("Today Black Diamond , Inc . announced that VERSAR , INC . will buy Zeta Systems , L . P . ; "
+            "Technology Co . , Ltd . and J . P . Morgan Securities LLC advised .").split()
+    got = _txt(toks, _spans(mentions.TokenRuleDetector(), toks))
+    for want in ["Black Diamond , Inc .", "VERSAR , INC .", "Zeta Systems , L . P .", "Technology Co . , Ltd .",
+                 "J . P . Morgan Securities LLC", "Black Diamond", "VERSAR"]:
+        assert want in got, want
+    # v1 regexes cannot see these (regression guard for the reason v2 exists)
+    v1 = _txt(toks, _spans(mentions.RuleDetector(), toks))
+    assert "Black Diamond , Inc ." not in v1 and "VERSAR , INC ." not in v1
+
+
+def test_v2_no_run_on_across_two_companies():
+    toks = "Technology Co . , Ltd . and J . P . Morgan Securities LLC advised".split()
+    got = _txt(toks, _spans(mentions.TokenRuleDetector(), toks))
+    assert not any("Ltd . and J" in g for g in got)
+
+
+def test_v2_generic_alias_is_not_a_name():
+    toks = "the Company , Inc . said".split()
+    assert not any(" ".join(toks[a:b]) == "the Company , Inc ." for a, b in _spans(mentions.TokenRuleDetector(), toks))
+    toks = "as the Company said".split()
+    assert not _spans(mentions.TokenRuleDetector(), toks)
+
+
+def test_v2_propagation_and_capruns():
+    toks = "Acme Widgets , Inc . agreed to buy Kindred Biosciences . Acme Widgets said Kindred Biosciences closed ; Acme will pay".split()
+    det = mentions.Propagate(mentions.UnionDetector(mentions.TokenRuleDetector(), mentions.CapRunDetector()))
+    got = _txt(toks, _spans(det, toks))
+    assert {"Acme Widgets", "Acme", "Kindred Biosciences"} <= got
+    occ = [(m.start, m.end) for m in det(toks) if m.rule == "propagated" and toks[m.start:m.end] == ["Acme", "Widgets"]]
+    assert (8, 10) in set(occ) or any(a > 4 for a, b in occ)        # second mention, not only the first
+    assert not any(t in {"Inc", "INC"} and (i, i + 1) in _spans(mentions.CapRunDetector(), toks) for i, t in enumerate(toks))
+
+
+def test_v2_classify_miss_separates_legal_suffix_names():
+    assert mentions.classify_miss("MedAvail , Inc .", "company") == "legal_suffix_name"
+    assert mentions.classify_miss("Zeta Systems , L . P .", "company") == "legal_suffix_name"
+    assert mentions.classify_miss("Kindred Biosciences", "company") == "multiword_name_no_suffix"
+    assert mentions.classify_miss("Audiovox", "company") == "single_token_name"
+
+
+def test_v2_evaluate_recall_reports_context_and_unique_candidates():
+    toks = "Acme Widgets , Inc . agreed to buy Kindred Biosciences .".split()
+    doc = {"doc_id": "d", "tokens": toks, "tags": tags_from_spans(len(toks), [(0, 5, "BUYING"), (8, 10, "ACQUIRED")])}
+    det = mentions.Propagate(mentions.UnionDetector(mentions.TokenRuleDetector(), mentions.CapRunDetector()))
+    df, info = mentions.evaluate_recall([doc], det)
+    assert df.exact.all() and "context" in df.columns and info["unique_candidates_per_doc"] <= info["candidates_per_doc"]
+
+
+def test_v2_spacy_on_given_tokens():
+    pytest.importorskip("spacy")
+    try:
+        det = mentions.SpacyTokDetector()
+    except OSError:
+        pytest.skip("en_core_web_sm not installed")
+    toks = "Microsoft Corporation agreed to acquire Activision Blizzard , Inc . for $ 68.7 billion .".split()
+    ms = det(toks)                                   # must not raise and must return token-index spans
+    assert all(0 <= m.start < m.end <= len(toks) for m in ms)
