@@ -1,1 +1,1 @@
-{"gate": "step2_mention_recall", "value": 0.6721349894539489, "op": ">=", "threshold": 0.9, "unit": "relaxed recall", "passed": false, "date": "2026-12-18T10:51:17+00:00", "detector": "rules+spacy", "iou": 0.5, "exact_recall": 0.44105929224279355}
+{"gate": "step2_mention_recall", "value": 0.9378954769158659, "op": ">=", "threshold": 0.9, "unit": "relaxed recall", "passed": true, "date": "2026-12-19T14:58:51+00:00", "detector": "v2 token-rules + spacy(tok) + propagate", "iou": 0.5, "exact_recall": 0.8111085071478791}
